@@ -1,0 +1,9 @@
+node_modules/
+dist/
+build/
+.temp_*/
+sign/
+*.rpk
+*.pem
+.DS_Store
+*.log

@@ -1,0 +1,10 @@
+<script>
+export default {
+  onCreate() {
+    console.log('calculator created')
+  },
+  onDestroy() {
+    console.log('calculator destroyed')
+  }
+}
+</script>

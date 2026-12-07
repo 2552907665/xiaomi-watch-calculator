@@ -1,0 +1,506 @@
+<template>
+  <div class="page" ontouchstart="pageDown" ontouchend="pageUp">
+    <text class="expr">{{ expr }}</text>
+
+    <div class="row">
+      <div class="key clr wC" ontouchstart="vibDown" ontouchend="vibUp" onclick="tapClear" onlongpress="longBack">
+        <text class="kt clr-t">C</text>
+      </div>
+      <div class="disp gap" onlongpress="openSettings">
+        <text class="res {{ resultSize }}">{{ display }}</text>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="key k1" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('7')"><text class="kt">7</text></div>
+      <div class="key k1 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('8')"><text class="kt">8</text></div>
+      <div class="key k1 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('9')"><text class="kt">9</text></div>
+      <div class="key op k1 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('/')"><text class="kt op-t">÷</text></div>
+    </div>
+
+    <div class="row">
+      <div class="key k2" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('4')"><text class="kt">4</text></div>
+      <div class="key k2 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('5')"><text class="kt">5</text></div>
+      <div class="key k2 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('6')"><text class="kt">6</text></div>
+      <div class="key op k2 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('*')"><text class="kt op-t">×</text></div>
+    </div>
+
+    <div class="row">
+      <div class="key k3" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('1')"><text class="kt">1</text></div>
+      <div class="key k3 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('2')"><text class="kt">2</text></div>
+      <div class="key k3 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('3')"><text class="kt">3</text></div>
+      <div class="key op k3 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('-')"><text class="kt op-t">-</text></div>
+    </div>
+
+    <div class="row">
+      <div class="key k4" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('0')"><text class="kt">0</text></div>
+      <div class="key k4 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('.')"><text class="kt">.</text></div>
+      <div class="key eq k4 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('=')"><text class="kt op-t">=</text></div>
+      <div class="key op k4 gap" ontouchstart="vibDown" ontouchend="vibUp" onclick="tap('+')"><text class="kt op-t">+</text></div>
+    </div>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import vibrator from '@system.vibrator'
+import storage from '@system.storage'
+
+export default {
+  private: {
+    expr: '',
+    display: '0',
+    resultSize: 'lg',
+    prev: null,
+    op: null,
+    waiting: true,
+    evaluated: false,
+    buzzLevel: 1,
+    buzzMode: 2,
+    skipTap: false,
+    touchStartX: null,
+    touchStartY: null
+  },
+
+  onInit() {
+    this.loadConf()
+  },
+
+  onShow() {
+    this.loadConf()
+  },
+
+  loadConf() {
+    const self = this
+    try {
+      storage.get({
+        key: 'buzzLevel',
+        success: function (data) {
+          const n = parseInt(data, 10)
+          if (!isNaN(n)) {
+            self.buzzLevel = n
+          }
+        },
+        fail: function () {}
+      })
+      storage.get({
+        key: 'buzzMode',
+        success: function (data) {
+          const n = parseInt(data, 10)
+          if (!isNaN(n)) {
+            self.buzzMode = n
+          }
+        },
+        fail: function () {}
+      })
+    } catch (e) {}
+  },
+
+  vibDown() {
+    this.skipTap = false
+    if (this.buzzMode === 1) {
+      return
+    }
+    this.buzz()
+  },
+
+  vibUp() {
+    if (this.buzzMode === 0) {
+      return
+    }
+    this.buzz()
+  },
+
+  buzz() {
+    if (this.buzzLevel === 0) {
+      return
+    }
+    try {
+      vibrator.vibrate({
+        mode: this.buzzLevel === 2 ? 'long' : 'short',
+        fail: function () {}
+      })
+    } catch (e) {}
+  },
+
+  tap(key) {
+    this.handle(key)
+    this.updateSize()
+  },
+
+  longBack() {
+    this.skipTap = true
+    this.backspace()
+  },
+
+  tapClear() {
+    if (this.skipTap) {
+      this.skipTap = false
+      return
+    }
+    this.reset()
+    this.updateSize()
+  },
+
+  openPro() {
+    router.push({
+      uri: '/pages/pro'
+    })
+  },
+
+  openSettings() {
+    router.push({
+      uri: '/pages/settings'
+    })
+  },
+
+  pageDown(e) {
+    const p = this.point(e)
+    if (p) {
+      this.touchStartX = p.x
+      this.touchStartY = p.y
+    }
+  },
+
+  pageUp(e) {
+    const p = this.point(e)
+    if (!p || this.touchStartX === null || this.touchStartY === null) {
+      return
+    }
+    const dx = p.x - this.touchStartX
+    const dy = p.y - this.touchStartY
+    this.touchStartX = null
+    this.touchStartY = null
+    if (Math.abs(dx) > Math.abs(dy)) {
+      if (dx < -50) {
+        this.openPro()
+      }
+      return
+    }
+    if (dy < -50) {
+      this.openSettings()
+    }
+  },
+
+  point(e) {
+    if (!e) {
+      return null
+    }
+    const list = e.changedTouches || e.touches
+    const t = (list && list[0]) || {}
+    const x = this.num(t.clientX, t.pageX, t.x)
+    const y = this.num(t.clientY, t.pageY, t.y)
+    if (x === null || y === null) {
+      return null
+    }
+    return { x: x, y: y }
+  },
+
+  num(a, b, c) {
+    if (typeof a === 'number') {
+      return a
+    }
+    if (typeof b === 'number') {
+      return b
+    }
+    if (typeof c === 'number') {
+      return c
+    }
+    return null
+  },
+
+  handle(key) {
+    if (key === 'C') {
+      this.reset()
+      return
+    }
+    if (key === 'DEL') {
+      this.backspace()
+      return
+    }
+    if (key === '=') {
+      this.calculate()
+      return
+    }
+    if (key === '.') {
+      this.inputDot()
+      return
+    }
+    if (key === '+' || key === '-' || key === '*' || key === '/') {
+      this.setOperator(key)
+      return
+    }
+    this.inputDigit(key)
+  },
+
+  reset() {
+    this.expr = ''
+    this.display = '0'
+    this.prev = null
+    this.op = null
+    this.waiting = true
+    this.evaluated = false
+  },
+
+  inputDigit(d) {
+    let text = (this.waiting || this.evaluated) ? '' : this.display
+    if (text === '0') {
+      text = ''
+    }
+    if (this.digitsOf(text) >= 12) {
+      return
+    }
+    text = text + d
+    if (this.evaluated) {
+      this.expr = ''
+    }
+    this.display = text
+    this.waiting = false
+    this.evaluated = false
+  },
+
+  inputDot() {
+    const wasEval = this.evaluated
+    let text = (this.waiting || this.evaluated) ? '0' : this.display
+    if (text.indexOf('.') >= 0) {
+      this.waiting = false
+      this.evaluated = false
+      if (wasEval) {
+        this.expr = ''
+      }
+      return
+    }
+    this.display = text + '.'
+    this.waiting = false
+    this.evaluated = false
+    if (wasEval) {
+      this.expr = ''
+    }
+  },
+
+  setOperator(op) {
+    const cur = parseFloat(this.display)
+    const value = isNaN(cur) ? 0 : cur
+    if (this.op !== null && !this.waiting) {
+      const result = this.compute(this.prev, value, this.op)
+      this.prev = result
+      this.display = this.fmt(result)
+    } else {
+      this.prev = value
+    }
+    this.op = op
+    this.waiting = true
+    this.evaluated = false
+    this.expr = this.fmt(this.prev) + ' ' + this.sym(op)
+  },
+
+  calculate() {
+    if (this.op === null) {
+      return
+    }
+    const cur = parseFloat(this.display)
+    const value = isNaN(cur) ? 0 : cur
+    const result = this.compute(this.prev, value, this.op)
+    this.expr = this.fmt(this.prev) + ' ' + this.sym(this.op) + ' ' + this.fmt(value) + ' ='
+    this.display = this.fmt(result)
+    this.prev = null
+    this.op = null
+    this.waiting = true
+    this.evaluated = true
+  },
+
+  backspace() {
+    if (this.waiting || this.evaluated) {
+      this.display = '0'
+      this.waiting = true
+      this.evaluated = false
+      this.updateSize()
+      return
+    }
+    let text = this.display.substring(0, this.display.length - 1)
+    if (text === '' || text === '-') {
+      text = '0'
+    }
+    this.display = text
+    this.updateSize()
+  },
+
+  compute(a, b, op) {
+    const x = (a === null) ? 0 : a
+    if (op === '+') {
+      return x + b
+    }
+    if (op === '-') {
+      return x - b
+    }
+    if (op === '*') {
+      return x * b
+    }
+    if (op === '/') {
+      return b === 0 ? Infinity : x / b
+    }
+    return b
+  },
+
+  fmt(n) {
+    if (n === null || n === undefined) {
+      return '0'
+    }
+    if (!isFinite(n)) {
+      return '错误'
+    }
+    if (n === 0) {
+      return '0'
+    }
+    const abs = Math.abs(n)
+    if (abs >= 1e12 || abs < 1e-9) {
+      return n.toExponential(4)
+    }
+    return String(parseFloat(n.toPrecision(12)))
+  },
+
+  sym(op) {
+    if (op === '*') {
+      return '×'
+    }
+    if (op === '/') {
+      return '÷'
+    }
+    return op
+  },
+
+  digitsOf(s) {
+    let n = 0
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charAt(i)
+      if (c >= '0' && c <= '9') {
+        n++
+      }
+    }
+    return n
+  },
+
+  updateSize() {
+    const n = this.display.length
+    if (n <= 8) {
+      this.resultSize = 'lg'
+    } else if (n <= 11) {
+      this.resultSize = 'md'
+    } else {
+      this.resultSize = 'sm'
+    }
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 30px;
+  background-color: #000000;
+}
+
+.expr {
+  width: 176px;
+  height: 10px;
+  font-size: 8px;
+  color: #8e8e93;
+  text-align: right;
+}
+
+.row {
+  height: 30px;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  margin-top: 3px;
+}
+
+.key {
+  height: 30px;
+  border-radius: 15px;
+  justify-content: center;
+  align-items: center;
+  background-color: #d9d9d9;
+}
+
+.clr {
+  background-color: #ff3b30;
+}
+
+.clr-t {
+  font-size: 15px;
+  color: #ffffff;
+}
+
+.op {
+  background-color: #0a84ff;
+}
+
+.eq {
+  background-color: #0a84ff;
+}
+
+.disp {
+  width: 122px;
+  height: 30px;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.res {
+  width: 122px;
+  text-align: right;
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.lg {
+  font-size: 24px;
+}
+
+.md {
+  font-size: 19px;
+}
+
+.sm {
+  font-size: 15px;
+}
+
+.wC {
+  width: 51px;
+}
+
+.k1 {
+  width: 51px;
+}
+
+.k2 {
+  width: 54px;
+}
+
+.k3 {
+  width: 48px;
+}
+
+.k4 {
+  width: 34px;
+}
+
+.gap {
+  margin-left: 3px;
+}
+
+.kt {
+  font-size: 15px;
+  color: #1c1c1e;
+}
+
+.op-t {
+  font-size: 17px;
+  color: #ffffff;
+}
+</style>

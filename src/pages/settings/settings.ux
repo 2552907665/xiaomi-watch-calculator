@@ -1,0 +1,218 @@
+<template>
+  <div class="page" ontouchstart="pageDown" ontouchend="pageUp">
+    <div class="cols">
+      <div class="col">
+        <text class="cap">强度</text>
+        <div class="opt {{ l0 }}" onclick="pickLevel(0)"><text class="opt-t">关闭</text></div>
+        <div class="opt {{ l1 }}" onclick="pickLevel(1)"><text class="opt-t">轻</text></div>
+        <div class="opt {{ l2 }}" onclick="pickLevel(2)"><text class="opt-t">重</text></div>
+      </div>
+
+      <div class="col second">
+        <text class="cap">时机</text>
+        <div class="opt {{ m0 }}" onclick="pickMode(0)"><text class="opt-t">按下</text></div>
+        <div class="opt {{ m1 }}" onclick="pickMode(1)"><text class="opt-t">松开</text></div>
+        <div class="opt {{ m2 }}" onclick="pickMode(2)"><text class="opt-t">两次</text></div>
+      </div>
+    </div>
+
+    <text class="hint">下滑返回</text>
+  </div>
+</template>
+
+<script>
+import router from '@system.router'
+import vibrator from '@system.vibrator'
+import storage from '@system.storage'
+
+export default {
+  private: {
+    level: 1,
+    mode: 2,
+    l0: 'off',
+    l1: 'on',
+    l2: 'off',
+    m0: 'off',
+    m1: 'off',
+    m2: 'on',
+    touchStartY: null
+  },
+
+  onInit() {
+    const self = this
+    try {
+      storage.get({
+        key: 'buzzLevel',
+        success: function (data) {
+          const n = parseInt(data, 10)
+          if (!isNaN(n)) {
+            self.level = n
+            self.sync()
+          }
+        },
+        fail: function () {}
+      })
+      storage.get({
+        key: 'buzzMode',
+        success: function (data) {
+          const n = parseInt(data, 10)
+          if (!isNaN(n)) {
+            self.mode = n
+            self.sync()
+          }
+        },
+        fail: function () {}
+      })
+    } catch (e) {}
+  },
+
+  sync() {
+    this.l0 = this.level === 0 ? 'on' : 'off'
+    this.l1 = this.level === 1 ? 'on' : 'off'
+    this.l2 = this.level === 2 ? 'on' : 'off'
+    this.m0 = this.mode === 0 ? 'on' : 'off'
+    this.m1 = this.mode === 1 ? 'on' : 'off'
+    this.m2 = this.mode === 2 ? 'on' : 'off'
+  },
+
+  pickLevel(n) {
+    this.level = n
+    this.sync()
+    this.buzz()
+    try {
+      storage.set({
+        key: 'buzzLevel',
+        value: String(n),
+        fail: function () {}
+      })
+    } catch (e) {}
+  },
+
+  pickMode(n) {
+    this.mode = n
+    this.sync()
+    this.buzz()
+    try {
+      storage.set({
+        key: 'buzzMode',
+        value: String(n),
+        fail: function () {}
+      })
+    } catch (e) {}
+  },
+
+  buzz() {
+    if (this.level === 0) {
+      return
+    }
+    try {
+      vibrator.vibrate({
+        mode: this.level === 2 ? 'long' : 'short',
+        fail: function () {}
+      })
+    } catch (e) {}
+  },
+
+  pageDown(e) {
+    const y = this.pointY(e)
+    if (y !== null) {
+      this.touchStartY = y
+    }
+  },
+
+  pageUp(e) {
+    const y = this.pointY(e)
+    if (y === null || this.touchStartY === null) {
+      return
+    }
+    if (y - this.touchStartY > 50) {
+      router.back()
+    }
+    this.touchStartY = null
+  },
+
+  pointY(e) {
+    if (!e) {
+      return null
+    }
+    const list = e.changedTouches || e.touches
+    const p = (list && list[0]) || {}
+    if (typeof p.clientY === 'number') {
+      return p.clientY
+    }
+    if (typeof p.pageY === 'number') {
+      return p.pageY
+    }
+    if (typeof p.y === 'number') {
+      return p.y
+    }
+    return null
+  }
+}
+</script>
+
+<style>
+.page {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 44px;
+  background-color: #000000;
+}
+
+.cols {
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.col {
+  width: 80px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.second {
+  margin-left: 13px;
+}
+
+.cap {
+  width: 80px;
+  height: 14px;
+  font-size: 10px;
+  color: #8e8e93;
+  text-align: center;
+}
+
+.opt {
+  width: 80px;
+  height: 26px;
+  border-radius: 13px;
+  margin-top: 4px;
+  justify-content: center;
+  align-items: center;
+  background-color: #1c1c1e;
+}
+
+.on {
+  background-color: #0a84ff;
+}
+
+.off {
+  background-color: #1c1c1e;
+}
+
+.opt-t {
+  font-size: 12px;
+  color: #ffffff;
+}
+
+.hint {
+  width: 140px;
+  height: 10px;
+  margin-top: 14px;
+  font-size: 9px;
+  color: #5f5e5a;
+  text-align: center;
+}
+</style>
